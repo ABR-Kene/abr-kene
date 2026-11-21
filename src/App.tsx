@@ -17,6 +17,9 @@ import Housekeeping from '@/pages/housekeeping/Housekeeping'
 import DigitalLogbook from '@/pages/frontoffice/DigitalLogbook'
 import WorkOrders from '@/pages/engineering/WorkOrders'
 import Documents from '@/pages/communication/Documents'
+import Beo from '@/pages/beo/Beo'
+import BeoShare from '@/pages/beo/BeoShare'
+import Transfers from '@/pages/transfers/Transfers'
 import Notices from '@/pages/communication/Notices'
 
 const PAGES: Record<string, ReactElement> = {
@@ -30,6 +33,8 @@ const PAGES: Record<string, ReactElement> = {
   engineering: <WorkOrders />,
   housekeeping: <Housekeeping />,
   frontoffice: <DigitalLogbook />,
+  beo: <Beo />,
+  transfers: <Transfers />,
   notice: <Notices />,
   documents: <Documents />,
 }
@@ -47,6 +52,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/share/beo/:id" element={<BeoShare />} />
       <Route element={<Protected />}>
         {allowed.map((item) => (
           <Route key={item.key} path={item.path} element={PAGES[item.key] ?? <Placeholder />} />

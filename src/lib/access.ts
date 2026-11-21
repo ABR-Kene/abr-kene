@@ -61,3 +61,6 @@ export const ACCESS_MATRIX: { action: string; who: string }[] = [
 
 /** Admin/Dev, or anyone in Human Resource, may edit other people's profiles (incl. department and role). */
 export const canManageProfiles = (u: Actor) => u.role === 1 || u.department === 'Human Resource'
+
+/** BEO (Banquet Event Order): Sales & Marketing, Executive and Admin may create / edit; everyone else is read-only. */
+export const canEditBeo = (u: Actor) => u.role <= 2 || u.department === 'Sales & Marketing'

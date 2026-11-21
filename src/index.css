@@ -97,3 +97,28 @@
     font-family: var(--font-heading);
   }
 }
+
+/* Print: show only the paper preview (the portal), hide the app shell and controls. */
+@media print {
+  #root {
+    display: none !important;
+  }
+  #print-portal {
+    position: static !important;
+    inset: auto !important;
+    background: #fff !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-paper {
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+}

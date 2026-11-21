@@ -170,3 +170,45 @@ export interface LogbookEntry {
   resolver?: { full_name: string } | null
   acker?: { full_name: string } | null
 }
+
+export type TransferType = 'food' | 'beverage' | 'general' | 'spoilage'
+export type TransferStatus = 'pending_receive' | 'pending_approve' | 'pending_cost' | 'completed' | 'rejected'
+
+export interface TransferDoc {
+  id: string
+  doc_no: string
+  doc_type: TransferType
+  doc_date: string
+  from_dept: string
+  to_dept: string
+  status: TransferStatus
+  total: number
+  remarks: string | null
+  created_by: string | null
+  reject_reason: string | null
+  rejected_at_step: number | null
+  created_at: string
+}
+
+export interface TransferItem {
+  id: string
+  doc_id: string
+  line_no: number
+  description: string
+  unit: string | null
+  quantity: number
+  cost: number
+  amount: number
+}
+
+export interface TransferStep {
+  id: string
+  doc_id: string
+  step: number
+  action: 'done' | 'reject'
+  by_id: string | null
+  by_name: string
+  by_position: string | null
+  reason: string | null
+  at: string
+}

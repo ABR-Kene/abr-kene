@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { CalendarClock, Download, FileText } from 'lucide-react'
 
+import AnnualLeaveBreakdown from '@/components/AnnualLeaveBreakdown'
 import Avatar from '@/components/Avatar'
 import PageHeader from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -35,6 +36,7 @@ export default function EmployeeDashboard() {
   const [roster, setRoster] = useState<Record<string, string>>({})
   const { byCode } = useShiftTypes()
   const annual = useAnnualLeave(user?.id)
+  const [showBreakdown, setShowBreakdown] = useState(false)
 
   useEffect(() => {
     if (!user) return
@@ -135,17 +137,21 @@ export default function EmployeeDashboard() {
                 <>
                   <p className="mt-1 font-heading text-3xl text-primary">
                     {annual.remaining}
-                    <span className="ml-1 text-sm font-normal text-muted-foreground">/ {annual.state.usable} วัน ใช้ได้ตอนนี้</span>
+                    <span className="ml-1 text-sm font-normal text-muted-foreground">วัน คงเหลือ</span>
                   </p>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full bg-accent"
-                      style={{ width: `${annual.state.usable ? Math.min(100, (annual.used / annual.state.usable) * 100) : 0}%` }}
+                      style={{ width: `${annual.state.accrued ? Math.min(100, (annual.used / annual.state.accrued) * 100) : 0}%` }}
                     />
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    ทั้งปี {annual.state.fullYearDays} วัน · ใช้ไปแล้ว {annual.used} วัน
+                    สะสมถึงวันนี้ (Accrued) {annual.state.accrued} วัน · สิทธิ์เต็มปี (Annual Quota) {annual.state.fullYearDays} วัน · ใช้ไป {annual.used} วัน
                   </p>
+                  <button type="button" className="mt-1 text-xs text-primary underline-offset-2 hover:underline" onClick={() => setShowBreakdown((v) => !v)}>
+                    {showBreakdown ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียดการคำนวณ'}
+                  </button>
+                  {showBreakdown && <AnnualLeaveBreakdown state={annual.state} used={annual.used} />}
                 </>
               ) : (
                 <p className="mt-2 text-sm text-amber-700">

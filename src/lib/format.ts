@@ -36,3 +36,19 @@ export function hoursBetween(a: string | null, b: string | null) {
   if (!a || !b) return null
   return Math.max(0, (new Date(b).getTime() - new Date(a).getTime()) / 3_600_000)
 }
+
+/** DD/MM/YYYY (Bangkok time). */
+export function fmtDMY(d: string | Date) {
+  const date = typeof d === 'string' ? new Date(d.length === 10 ? `${d}T00:00:00+07:00` : d) : d
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ })
+}
+
+/** DD/MM/YYYY HH:mm (Bangkok time, 24h). */
+export function fmtDMYHM(d: string | Date) {
+  const date = typeof d === 'string' ? new Date(d) : d
+  const day = fmtDMY(date)
+  const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ })
+  return `${day} ${time}`
+}
+
+export const fmtMoney = (n: number) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

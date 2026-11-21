@@ -9,6 +9,8 @@ import {
   FolderOpen,
   LayoutDashboard,
   Megaphone,
+  ArrowLeftRight,
+  CalendarRange,
   ShieldCheck,
   UtensilsCrossed,
   Wrench,
@@ -70,6 +72,9 @@ export const MENU: MenuItem[] = [
     group: 'Departments',
     departments: ['Food & Beverage', 'Kitchen', 'Executive'],
   },
+
+  { key: 'beo', label: 'BEO (Sales & Marketing)', path: '/beo', icon: CalendarRange, group: 'Departments' },
+  { key: 'transfers', label: 'Internal Transfer & Spoil', path: '/transfers', icon: ArrowLeftRight, group: 'Departments' },
 
   { key: 'notice', label: 'E-Notice Board', path: '/notice', icon: Megaphone, group: 'Communication' },
   { key: 'documents', label: 'Document Center', path: '/documents', icon: FolderOpen, group: 'Communication' },

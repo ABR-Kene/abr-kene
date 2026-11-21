@@ -120,7 +120,7 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
         return
       }
       if (days > annual.remaining) {
-        toast.error('วันลาพักร้อนไม่พอ', { description: `ใช้ได้อีก ${annual.remaining} วัน (คำนวณตามสัดส่วน ณ ปัจจุบัน)` })
+        toast.error('วันลาพักร้อนไม่พอ', { description: `ใช้ได้อีก ${annual.remaining} วัน (สะสมถึงวันนี้)` })
         return
       }
     }
@@ -284,7 +284,7 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
                         )}
                       >
                         {annual.state.status === 'ok'
-                          ? `ลาพักร้อนใช้ได้ตอนนี้ ${annual.state.usable} วัน (จากสิทธิ์ทั้งปี ${annual.state.fullYearDays} วัน คิดตามสัดส่วน) ใช้ไปแล้ว ${annual.used} วัน คงเหลือ ${annual.remaining} วัน`
+                          ? `สะสมถึงวันนี้ ${annual.state.accrued} วัน (สิทธิ์เต็มปี ${annual.state.fullYearDays} วัน) ใช้ไปแล้ว ${annual.used} วัน คงเหลือ ${annual.remaining} วัน`
                           : annual.state.status === 'not_yet'
                             ? `${annual.state.message} สิทธิ์ลาพักร้อนใช้ได้ตั้งแต่ ${fmtDate(annual.state.eligibleFrom)}`
                             : annual.state.message}

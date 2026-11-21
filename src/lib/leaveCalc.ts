@@ -12,36 +12,113 @@ export function addYears(iso: string, n: number) {
 
 export const eligibleFrom = (startDate: string) => addYears(startDate, 1)
 
+export type AccrualMethod = 'monthly' | 'daily'
+
+export interface AnnualLeaveRow {
+  /** Service year index: 1 = first year of work. */
+  year: number
+  from: string
+  to: string
+  /** Days earned for this service year (full quota for finished years, accrued so far for the current one). */
+  earned: number
+  note: string
+}
+
 export type AnnualLeaveState =
   | { status: 'missing'; message: string }
   | { status: 'not_yet'; eligibleFrom: string; message: string }
-  | { status: 'ok'; eligibleFrom: string; fullYearDays: number; fraction: number; accrued: number; usable: number }
+  | {
+      status: 'ok'
+      eligibleFrom: string
+      method: AccrualMethod
+      fullYearDays: number
+      /** Current service year (starts on an anniversary of the start date). */
+      yearIndex: number
+      yearStart: string
+      yearEnd: string
+      /** Days elapsed / total days in the current service year. */
+      elapsedDays: number
+      yearDays: number
+      /** Full months completed in the current service year. */
+      monthsDone: number
+      /** Earned so far across all service years, before deducting leave taken. */
+      accrued: number
+      rows: AnnualLeaveRow[]
+    }
 
 const floorHalf = (n: number) => Math.floor(n * 2 + 1e-9) / 2
 
+/** Whole months between two ISO dates (a month counts once its day-of-month is reached). */
+function monthsBetween(from: string, to: string) {
+  const a = parseISO(from)
+  const b = parseISO(to)
+  let m = (b.y - a.y) * 12 + (b.m - a.m)
+  if (b.d < a.d) m -= 1
+  return Math.max(0, m)
+}
+
 /**
- * HR sets the full-year entitlement per person. Leave can only be used after one full
- * year of service. From then on the usable amount is pro-rated to today:
- *   full-year days x (days elapsed in the calendar year, counted from 1 Jan or the
- *   eligibility date if later) / days in that year, rounded down to 0.5 day.
+ * Annual leave runs on service years that start on the employee's start-date anniversary.
+ * - Nothing can be used until one full year is completed.
+ * - Each finished service year earns the full yearly quota (set by HR per person).
+ * - The current service year accrues towards the quota:
+ *     monthly: one twelfth of the quota per full month worked;
+ *     daily:   quota x days elapsed / days in the service year.
+ *   Accrued days are rounded down to 0.5 day.
+ * - Unused days carry over: balance = accrued (all years) - leave taken (all time).
  */
-export function annualLeaveState(startDate: string | null, fullYearDays: number | null, today: string): AnnualLeaveState {
+export function annualLeaveState(
+  startDate: string | null,
+  fullYearDays: number | null,
+  today: string,
+  method: AccrualMethod = 'monthly',
+): AnnualLeaveState {
   if (!startDate || fullYearDays === null || fullYearDays === undefined) {
     return { status: 'missing', message: 'HR ยังไม่ได้กรอกวันเริ่มงานหรือจำนวนวันลาพักร้อน' }
   }
   const from = eligibleFrom(startDate)
-  if (today < from) {
-    return { status: 'not_yet', eligibleFrom: from, message: 'ยังทำงานไม่ครบ 1 ปี' }
+  if (today < from) return { status: 'not_yet', eligibleFrom: from, message: 'ยังทำงานไม่ครบ 1 ปี' }
+
+  let completed = 0
+  while (addYears(startDate, completed + 1) <= today) completed++
+  const yearStart = addYears(startDate, completed)
+  const yearEnd = addYears(startDate, completed + 1)
+  const yearDays = daysBetweenISO(yearStart, yearEnd)
+  const elapsedDays = daysBetweenISO(yearStart, today)
+  const monthsDone = Math.min(12, monthsBetween(yearStart, today))
+  const current = floorHalf(method === 'monthly' ? (fullYearDays * monthsDone) / 12 : (fullYearDays * elapsedDays) / yearDays)
+
+  const rows: AnnualLeaveRow[] = []
+  for (let i = 0; i < completed; i++) {
+    rows.push({
+      year: i + 1,
+      from: addYears(startDate, i),
+      to: addYears(startDate, i + 1),
+      earned: fullYearDays,
+      note: 'ครบรอบปี ได้สิทธิ์เต็ม',
+    })
   }
-  const { y } = parseISO(today)
-  const yearStart = toISO(y, 1, 1)
-  const yearEnd = toISO(y, 12, 31)
-  const countFrom = from > yearStart ? from : yearStart
-  const daysInYear = daysBetweenISO(yearStart, yearEnd) + 1
-  const elapsed = daysBetweenISO(countFrom, today) + 1
-  const fraction = Math.min(1, Math.max(0, elapsed / daysInYear))
-  const accrued = fullYearDays * fraction
-  return { status: 'ok', eligibleFrom: from, fullYearDays, fraction, accrued, usable: floorHalf(accrued) }
+  rows.push({
+    year: completed + 1,
+    from: yearStart,
+    to: yearEnd,
+    earned: current,
+    note: method === 'monthly' ? `สะสมรายเดือน ${monthsDone} เดือน` : `สะสมรายวัน ${elapsedDays}/${yearDays} วัน`,
+  })
+  return {
+    status: 'ok',
+    eligibleFrom: from,
+    method,
+    fullYearDays,
+    yearIndex: completed + 1,
+    yearStart,
+    yearEnd,
+    elapsedDays,
+    yearDays,
+    monthsDone,
+    accrued: rows.reduce((sum, r) => sum + r.earned, 0),
+    rows,
+  }
 }
 
 /** Hours between two HH:MM(:SS) times; an end earlier than the start means it crosses midnight. */

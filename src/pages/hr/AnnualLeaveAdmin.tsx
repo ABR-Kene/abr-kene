@@ -11,6 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuth } from '@/context/AuthContext'
 import { fmtDate, isoDate } from '@/lib/format'
 import { annualLeaveState } from '@/lib/leaveCalc'
+import type { AccrualMethod } from '@/lib/leaveCalc'
+import { fetchAccrualMethod } from '@/lib/useAnnualLeave'
 import { supabase } from '@/lib/supabase'
 
 interface Row {
@@ -28,20 +30,20 @@ export default function AnnualLeaveAdmin() {
   const [rows, setRows] = useState<Row[]>([])
   const [edits, setEdits] = useState<Record<string, { start_date: string; days: string }>>({})
   const today = isoDate()
+  const [method, setMethod] = useState<AccrualMethod>('monthly')
   const canEdit = !!user && (user.role <= 2 || user.department === 'Human Resource')
 
   const load = useCallback(async () => {
-    const year = today.slice(0, 4)
-    const [p, l] = await Promise.all([
+    const [p, l, m] = await Promise.all([
       supabase.from('profiles').select('id, full_name, department, start_date, annual_leave_days').order('department').order('full_name'),
       supabase
         .from('leave_requests')
         .select('employee_id, days')
         .eq('leave_type', 'annual')
-        .in('status', ['approved', 'pending'])
-        .gte('start_date', `${year}-01-01`)
-        .lte('start_date', `${year}-12-31`),
+        .in('status', ['approved', 'pending']),
+      fetchAccrualMethod(),
     ])
+    setMethod(m)
     const used: Record<string, number> = {}
     for (const r of (l.data as { employee_id: string; days: number }[]) ?? []) used[r.employee_id] = (used[r.employee_id] ?? 0) + Number(r.days)
     setRows(((p.data as Omit<Row, 'used'>[]) ?? []).map((r) => ({ ...r, used: used[r.id] ?? 0 })))
@@ -86,7 +88,7 @@ export default function AnnualLeaveAdmin() {
                 <TableHead>วันเริ่มงาน</TableHead>
                 <TableHead>สิทธิ์ทั้งปี (วัน)</TableHead>
                 <TableHead>ใช้ได้ตั้งแต่</TableHead>
-                <TableHead>ใช้ได้ตอนนี้</TableHead>
+                <TableHead>สะสมถึงวันนี้</TableHead>
                 <TableHead>ใช้ไปแล้ว</TableHead>
                 <TableHead>คงเหลือ</TableHead>
                 <TableHead />
@@ -97,7 +99,7 @@ export default function AnnualLeaveAdmin() {
                 const e = edits[r.id]
                 const startVal = e ? e.start_date : (r.start_date ?? '')
                 const daysVal = e ? e.days : (r.annual_leave_days?.toString() ?? '')
-                const st = annualLeaveState(r.start_date, r.annual_leave_days === null ? null : Number(r.annual_leave_days), today)
+                const st = annualLeaveState(r.start_date, r.annual_leave_days === null ? null : Number(r.annual_leave_days), today, method)
                 return (
                   <TableRow key={r.id}>
                     <TableCell>
@@ -126,10 +128,10 @@ export default function AnnualLeaveAdmin() {
                     </TableCell>
                     <TableCell>{st.status === 'missing' ? <Badge variant="outline">ยังไม่กรอก</Badge> : fmtDate(st.eligibleFrom)}</TableCell>
                     <TableCell>
-                      {st.status === 'ok' ? `${st.usable} วัน` : st.status === 'not_yet' ? <Badge variant="warning">ยังไม่ครบ 1 ปี</Badge> : '-'}
+                      {st.status === 'ok' ? `${st.accrued} วัน` : st.status === 'not_yet' ? <Badge variant="warning">ยังไม่ครบ 1 ปี</Badge> : '-'}
                     </TableCell>
                     <TableCell>{r.used} วัน</TableCell>
-                    <TableCell className="font-medium">{st.status === 'ok' ? `${Math.max(0, st.usable - r.used)} วัน` : '-'}</TableCell>
+                    <TableCell className="font-medium">{st.status === 'ok' ? `${Math.max(0, st.accrued - r.used)} วัน` : '-'}</TableCell>
                     <TableCell>
                       {e && (
                         <Button size="sm" onClick={() => save(r)}>
@@ -145,7 +147,7 @@ export default function AnnualLeaveAdmin() {
         </CardContent>
       </Card>
       <p className="mt-3 text-xs text-muted-foreground">
-        วิธีคำนวณ: สิทธิ์ทั้งปี × (จำนวนวันที่ผ่านไปในปีปฏิทิน ÷ จำนวนวันในปี) ปัดลงเป็นครึ่งวัน นับตั้งแต่ 1 ม.ค. หรือวันที่ครบ 1 ปี แล้วแต่วันใดหลังกว่า
+        วิธีคำนวณปัจจุบัน: {method === 'monthly' ? 'สะสมรายเดือน (ครบทุก 1 เดือน ได้ 1/12 ของสิทธิ์ทั้งปี)' : 'สะสมรายวัน (สิทธิ์ทั้งปี × วันที่ผ่านไป ÷ วันในรอบปี)'} นับตามรอบปีที่เริ่มทุกวันครบรอบวันเริ่มงาน ปัดลงเป็นครึ่งวัน วันที่ไม่ได้ใช้ยกไปรอบถัดไป ใช้ได้เมื่อทำงานครบ 1 ปี (Admin เปลี่ยนวิธีคำนวณได้ที่เมนูตั้งค่าระบบ)
       </p>
     </div>
   )
