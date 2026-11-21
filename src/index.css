@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* ---------- Design tokens: Hotel HR & Operations ---------- */
+@theme {
+  /* Brand palette */
+  --color-navy: #253668;
+  --color-navy-foreground: #ffffff;
+  --color-softblue: #95b8d8;
+  --color-gold: #cea449;
+  --color-gold-foreground: #1f2937;
+  --color-surface: #f3f4f6;
+
+  /* Fonts: Prompt = heading/menu, Sarabun = body */
+  --font-heading: "Prompt", "Sarabun", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Sarabun", "Prompt", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Sarabun", "Prompt", ui-sans-serif, system-ui, sans-serif;
+
+  /* shadcn/ui semantic colors, mapped to the brand tokens below */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: #f3f4f6; /* Light Gray */
+  --foreground: #1f2937;
+  --card: #ffffff;
+  --card-foreground: #1f2937;
+  --popover: #ffffff;
+  --popover-foreground: #1f2937;
+
+  --primary: #253668; /* Navy Blue */
+  --primary-foreground: #ffffff;
+  --secondary: #95b8d8; /* Soft Blue */
+  --secondary-foreground: #1b2a52;
+  --muted: #e5e7eb;
+  --muted-foreground: #6b7280;
+  --accent: #cea449; /* Gold / Yellow (buttons, highlights) */
+  --accent-foreground: #1f2937;
+  --destructive: #dc2626;
+
+  --border: #d9dde5;
+  --input: #d9dde5;
+  --ring: #cea449;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    font-family: var(--font-body);
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-body);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    @apply font-semibold text-primary;
+  }
+
+  /* Menu / navigation text uses Prompt */
+  nav,
+  .font-menu {
+    font-family: var(--font-heading);
+  }
+}
