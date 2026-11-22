@@ -6,6 +6,7 @@ import Layout from '@/components/Layout'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { getMenuForUser } from '@/data/menu'
 import Login from '@/pages/Login'
+import ResetPassword from '@/pages/ResetPassword'
 import Placeholder from '@/pages/Placeholder'
 import Attendance from '@/pages/hr/Attendance'
 import EmployeeDashboard from '@/pages/hr/EmployeeDashboard'
@@ -40,7 +41,10 @@ const PAGES: Record<string, ReactElement> = {
 }
 
 function Protected() {
-  const { user } = useAuth()
+  const { user, ready, recovering } = useAuth()
+  if (!ready) return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">กำลังโหลด…</div>
+  // Arrived from a reset-password email: must choose a new password before anything else.
+  if (recovering) return <Navigate to="/reset-password" replace />
   if (!user) return <Navigate to="/login" replace />
   return <Layout />
 }
@@ -52,6 +56,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/share/beo/:id" element={<BeoShare />} />
       <Route element={<Protected />}>
         {allowed.map((item) => (

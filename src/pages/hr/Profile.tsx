@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Camera, Save } from 'lucide-react'
+import { Camera, KeyRound, Save } from 'lucide-react'
 
 import Avatar from '@/components/Avatar'
 import PageHeader from '@/components/PageHeader'
@@ -14,7 +14,7 @@ import { useAuth } from '@/context/AuthContext'
 import { canManageProfiles } from '@/lib/access'
 import { POSITION_SUGGESTIONS } from '@/data/positions'
 import { uploadImageWithThumbnail } from '@/lib/images'
-import { supabase } from '@/lib/supabase'
+import { authRedirectUrl, supabase } from '@/lib/supabase'
 import { DEPARTMENTS, ROLES } from '@/types'
 
 interface Form {
@@ -26,6 +26,8 @@ interface Form {
   last_name_en: string
   nickname_en: string
   position: string
+  email: string
+  ta_code: string
 }
 
 const EMPTY: Form = {
@@ -37,6 +39,8 @@ const EMPTY: Form = {
   last_name_en: '',
   nickname_en: '',
   position: '',
+  email: '',
+  ta_code: '',
 }
 
 const USERNAME_RE = /^[a-z0-9._-]{3,30}$/
@@ -87,6 +91,8 @@ export default function Profile() {
       last_name_en: d.last_name_en ?? '',
       nickname_en: d.nickname_en ?? '',
       position: d.position ?? '',
+      email: d.email ?? '',
+      ta_code: d.ta_code ?? '',
     })
     setPaths({ full: d.avatar_path ?? null, thumb: d.avatar_thumb_path ?? null })
   }, [profileId])
@@ -142,6 +148,8 @@ export default function Profile() {
     for (const k of ['first_name_en', 'last_name_en', 'nickname_en'] as const)
       if (f[k] && !EN_RE.test(f[k])) return void toast.error('ชื่อภาษาอังกฤษต้องเป็นตัวอักษร A–Z เท่านั้น')
     if (!f.first_name_th) return void toast.error('กรุณากรอกชื่อ (ไทย)')
+    const email = f.email.toLowerCase()
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void toast.error('รูปแบบอีเมลไม่ถูกต้อง')
 
     const fullName = `${f.first_name_th} ${f.last_name_th}`.trim()
     setSaving(true)
@@ -158,17 +166,18 @@ export default function Profile() {
         last_name_en: f.last_name_en || null,
         nickname_en: f.nickname_en || null,
         position: f.position || null,
+        ...(manager ? { email: email || null, ta_code: f.ta_code || null } : {}),
         ...adminFields,
       })
       .eq('id', profileId)
     setSaving(false)
     if (error) {
       return void toast.error(
-        error.code === '23505' ? 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' : 'บันทึกไม่สำเร็จ',
+        error.code === '23505' ? 'ชื่อผู้ใช้หรืออีเมลนี้มีคนใช้แล้ว' : 'บันทึกไม่สำเร็จ',
         { description: error.code === '23505' ? 'ลองใช้ชื่ออื่น' : error.message },
       )
     }
-    setForm({ ...f, username })
+    setForm({ ...f, username, email })
     setFullName(fullName)
     if (isSelf) updateUser({ name: fullName, position: f.position || null, ...(manager && !lockedRole ? { department: dept as typeof user.department, role: Number(roleLevel) as typeof user.role } : {}) })
     toast.success('บันทึกโปรไฟล์แล้ว')
@@ -239,6 +248,27 @@ export default function Profile() {
                 autoComplete="off"
               />
               <p className="text-xs text-muted-foreground">ตัวพิมพ์เล็ก ตัวเลข . _ - เท่านั้น 3–30 ตัวอักษร และต้องไม่ซ้ำกับคนอื่น</p>
+            </div>
+
+            <div className="space-y-2 sm:col-span-3">
+              <Label htmlFor="p-email">อีเมล (ใช้เข้าสู่ระบบและรับลิงก์รีเซ็ตรหัสผ่าน)</Label>
+              <Input
+                id="p-email"
+                type="email"
+                value={form.email}
+                onChange={set('email')}
+                disabled={!manager}
+                placeholder="name@company.com"
+                autoCapitalize="none"
+                autoComplete="off"
+              />
+              {!manager && <p className="text-xs text-muted-foreground">เปลี่ยนอีเมลได้โดย HR / Admin</p>}
+            </div>
+
+            <div className="space-y-2 sm:col-span-3">
+              <Label htmlFor="p-ta">รหัสพนักงาน (Time Attendance)</Label>
+              <Input id="p-ta" value={form.ta_code} onChange={set('ta_code')} disabled={!manager} placeholder="เช่น 00123" autoComplete="off" />
+              <p className="text-xs text-muted-foreground">ใช้เชื่อมข้อมูลลงเวลาจากเครื่องสแกน (n8n) {!manager && '— แก้ไขได้โดย HR / Admin'}</p>
             </div>
 
             <div className="space-y-2">
@@ -331,6 +361,41 @@ export default function Profile() {
           </CardContent>
         </Card>
       </form>
+
+      {isSelf && <PasswordCard email={user.email ?? form.email} />}
     </div>
+  )
+}
+
+/** Self-service password change: sends a reset link to the signed-in employee's own email. */
+function PasswordCard({ email }: { email: string }) {
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+
+  async function send() {
+    if (!email) return void toast.error('ยังไม่มีอีเมลในโปรไฟล์', { description: 'ติดต่อ HR / Admin เพื่อเพิ่มอีเมล' })
+    setBusy(true)
+    const { error } = await supabase.auth.resetPasswordForEmail(email.toLowerCase(), { redirectTo: authRedirectUrl() })
+    setBusy(false)
+    if (error) return void toast.error(error.status === 429 ? 'ส่งอีเมลถี่เกินไป กรุณารอสักครู่' : 'ส่งลิงก์ไม่สำเร็จ', { description: error.message })
+    setSent(true)
+    toast.success('ส่งลิงก์เปลี่ยนรหัสผ่านไปที่อีเมลแล้ว')
+  }
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base">รหัสผ่าน</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              กดปุ่มด้านล่างเพื่อรับลิงก์ตั้งรหัสผ่านใหม่ทางอีเมล <b className="text-foreground">{email || '(ยังไม่มีอีเมล)'}</b> ลิงก์ใช้ได้ครั้งเดียวและมีอายุจำกัด
+            </p>
+            <Button type="button" variant="outline" disabled={busy || sent} onClick={send}>
+              <KeyRound /> {sent ? 'ส่งลิงก์แล้ว ตรวจสอบอีเมลของคุณ' : busy ? 'กำลังส่ง...' : 'ส่งลิงก์เปลี่ยนรหัสผ่านทางอีเมล'}
+            </Button>
+          
+      </CardContent>
+    </Card>
   )
 }

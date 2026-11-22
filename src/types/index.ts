@@ -48,4 +48,8 @@ export interface User {
   /** Storage path of the profile photo thumbnail (private `images` bucket). */
   avatarThumb?: string | null
   position?: string | null
+  /** Sign-in email (real Supabase Auth accounts only). */
+  email?: string | null
+  /** Always true: every session is a real Supabase Auth account. */
+  authed?: boolean
 }

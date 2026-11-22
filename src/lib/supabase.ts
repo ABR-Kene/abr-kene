@@ -10,3 +10,6 @@ if (!url || !key) {
 export const supabase = createClient(url, key)
 
 export const BUCKETS = { images: 'images', files: 'files' } as const
+
+/** Where password-reset emails send the user back to (no #hash: supabase-js reads the token from it). */
+export const authRedirectUrl = () => `${window.location.origin}${window.location.pathname}`
