@@ -14,9 +14,12 @@ import { LEAVE_TYPES } from '@/data/hr'
 import { fmtDate, fmtTime, isoDate } from '@/lib/format'
 import { addDays, weekStart } from '@/lib/shifts'
 import { useAnnualLeave } from '@/lib/useAnnualLeave'
+import { useOtBank } from '@/lib/useOtBank'
+import { toWorkDays } from '@/utils/otBank'
 import { supabase } from '@/lib/supabase'
 import { hhmm, useShiftTypes } from '@/lib/useShiftTypes'
 import { cn } from '@/lib/utils'
+import { tenureText } from '@/utils/leaveCalculator'
 import { ROLES } from '@/types'
 import type { AttendanceLog, LeaveRequest } from '@/types/db'
 
@@ -36,6 +39,7 @@ export default function EmployeeDashboard() {
   const [roster, setRoster] = useState<Record<string, string>>({})
   const { byCode } = useShiftTypes()
   const annual = useAnnualLeave(user?.id)
+  const ot = useOtBank(user?.id)
   const [showBreakdown, setShowBreakdown] = useState(false)
 
   useEffect(() => {
@@ -125,6 +129,37 @@ export default function EmployeeDashboard() {
           </CardContent>
         </Card>
 
+        {/* OT Bank (only for people with the right enabled) */}
+        {ot.allowed && (
+          <Card className="border-t-4 border-t-accent">
+            <CardHeader>
+              <CardTitle className="text-base">OT Bank</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground">ยอดชั่วโมงคงเหลือที่ใช้ได้</p>
+              <p className="font-heading text-4xl font-semibold text-primary">
+                {ot.balance.balance}
+                <span className="ml-1 text-base font-medium"> ชั่วโมง</span>
+              </p>
+              <p className="text-sm text-muted-foreground">(≈ {toWorkDays(ot.balance.balance)} วัน เมื่อคิด 8 ชม./วัน)</p>
+              {(ot.balance.pendingEarn > 0 || ot.balance.pendingRedeem > 0) && (
+                <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  รออนุมัติ: {ot.balance.pendingEarn > 0 && <b>+{ot.balance.pendingEarn} ชม. </b>}
+                  {ot.balance.pendingRedeem > 0 && <b>−{ot.balance.pendingRedeem} ชม.</b>}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button asChild size="sm" className="min-h-11 flex-1">
+                  <Link to="/ot-bank">+ ยื่นเก็บ OT</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline" className="min-h-11 flex-1" disabled={ot.balance.redeemable <= 0}>
+                  <Link to="/ot-bank">ใช้ชั่วโมง OT ชดเชย</Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Leave balances */}
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -133,30 +168,40 @@ export default function EmployeeDashboard() {
           <CardContent className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border p-3">
               <p className="text-sm text-muted-foreground">ลาพักร้อน (HR คำนวณ)</p>
-              {annual.state.status === 'ok' ? (
+              {annual.balance.status === 'ok' ? (
                 <>
                   <p className="mt-1 font-heading text-3xl text-primary">
-                    {annual.remaining}
-                    <span className="ml-1 text-sm font-normal text-muted-foreground">วัน คงเหลือ</span>
+                    {annual.balance.availableDays}
+                    <span className="ml-1 text-sm font-normal text-muted-foreground">วัน คงเหลือที่ใช้ได้จริง</span>
                   </p>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-accent"
-                      style={{ width: `${annual.state.accrued ? Math.min(100, (annual.used / annual.state.accrued) * 100) : 0}%` }}
-                    />
+                  <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full bg-primary" style={{ width: `${annual.balance.totalAccrued ? Math.min(100, (annual.balance.usedDays / annual.balance.totalAccrued) * 100) : 0}%` }} />
+                    <div className="h-full bg-accent" style={{ width: `${annual.balance.totalAccrued ? Math.min(100, (annual.balance.pendingDays / annual.balance.totalAccrued) * 100) : 0}%` }} />
                   </div>
+                  <dl className="mt-2 grid grid-cols-3 gap-1 text-xs text-muted-foreground">
+                    <div>
+                      สะสมถึงวันนี้
+                      <dd className="font-semibold text-foreground">{annual.balance.totalAccrued}</dd>
+                    </div>
+                    <div>
+                      ใช้แล้ว (อนุมัติ)
+                      <dd className="font-semibold text-foreground">{annual.balance.usedDays}</dd>
+                    </div>
+                    <div>
+                      รออนุมัติ
+                      <dd className="font-semibold text-amber-700">{annual.balance.pendingDays}</dd>
+                    </div>
+                  </dl>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    สะสมถึงวันนี้ (Accrued) {annual.state.accrued} วัน · สิทธิ์เต็มปี (Annual Quota) {annual.state.fullYearDays} วัน · ใช้ไป {annual.used} วัน
+                    เริ่มงาน {fmtDate(annual.balance.startDate)} | อายุงาน {tenureText(annual.balance.tenure)} | เรตปัจจุบัน: {annual.balance.currentRate} วัน/ปี ({annual.balance.source})
                   </p>
                   <button type="button" className="mt-1 text-xs text-primary underline-offset-2 hover:underline" onClick={() => setShowBreakdown((v) => !v)}>
                     {showBreakdown ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียดการคำนวณ'}
                   </button>
-                  {showBreakdown && <AnnualLeaveBreakdown state={annual.state} used={annual.used} />}
+                  {showBreakdown && <AnnualLeaveBreakdown balance={annual.balance} />}
                 </>
               ) : (
-                <p className="mt-2 text-sm text-amber-700">
-                  {annual.state.status === 'not_yet' ? `${annual.state.message} ใช้ได้ตั้งแต่ ${fmtDate(annual.state.eligibleFrom)}` : annual.state.message}
-                </p>
+                <p className="mt-2 text-sm text-amber-700">{annual.balance.message}</p>
               )}
             </div>
             {LEAVE_TYPES.filter((t) => t.quota > 0 && t.value !== 'annual').map((t) => {

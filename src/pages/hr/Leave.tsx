@@ -16,11 +16,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/context/AuthContext'
 import { LEAVE_TYPES, SICK_CERT_AFTER_DAYS, leaveLabel } from '@/data/hr'
 import { consecutiveSickDays } from '@/lib/leaveCalc'
-import { daysBetween, fmtDate, isoDate } from '@/lib/format'
+import { fmtDate, isoDate } from '@/lib/format'
 import { useAnnualLeave } from '@/lib/useAnnualLeave'
+import { DAY_PART_LABEL, requestDays } from '@/utils/leaveCalculator'
+import type { DayPart } from '@/utils/leaveCalculator'
 import { departmentScope } from '@/types'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
+import OtApprovals from '@/pages/otbank/OtApprovals'
 import ScheduleRequests, { ScheduleApprovals } from './ScheduleRequests'
 import type { FileAsset, LeaveRequest, LeaveStatus, LeaveType } from '@/types/db'
 
@@ -41,10 +44,10 @@ async function openCertificate(asset: FileAsset) {
 
 const SELECT_WITH_EMPLOYEE = '*, employee:profiles!employee_id(full_name, department)'
 
-export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'request' | 'approve' | 'schedule' }) {
+export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'request' | 'approve' | 'schedule' | 'ot' }) {
   const { user } = useAuth()
   const canApprove = !!user && user.role <= 3
-  const [tab, setTab] = useState<'request' | 'approve' | 'schedule'>(canApprove ? defaultTab : 'request')
+  const [tab, setTab] = useState<'request' | 'approve' | 'schedule' | 'ot'>(canApprove ? defaultTab : 'request')
 
   const annual = useAnnualLeave(user?.id)
   const [mine, setMine] = useState<LeaveRequest[]>([])
@@ -54,6 +57,7 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
   const [type, setType] = useState<LeaveType>('annual')
   const [start, setStart] = useState(isoDate())
   const [end, setEnd] = useState(isoDate())
+  const [dayPart, setDayPart] = useState<DayPart>('full')
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [certFile, setCertFile] = useState<File | null>(null)
@@ -97,7 +101,7 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
   }, [load])
 
   if (!user) return null
-  const days = end >= start ? daysBetween(start, end) : 0
+  const days = requestDays(start, end, dayPart)
   const sickChain =
     type === 'sick' && days > 0
       ? consecutiveSickDays(
@@ -108,6 +112,8 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
       : 0
   const needCert = type === 'sick' && sickChain > SICK_CERT_AFTER_DAYS
 
+  const overQuota = type === 'annual' && annual.balance.status === 'ok' && days > annual.balance.requestableDays
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!user || days <= 0) {
@@ -115,12 +121,12 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
       return
     }
     if (type === 'annual') {
-      if (annual.state.status !== 'ok') {
-        toast.error('ยังใช้สิทธิ์ลาพักร้อนไม่ได้', { description: annual.state.status === 'not_yet' ? `สิทธิ์ใช้ได้ตั้งแต่ ${fmtDate(annual.state.eligibleFrom)}` : annual.state.message })
+      if (annual.balance.status !== 'ok') {
+        toast.error('ยังใช้สิทธิ์ลาพักร้อนไม่ได้', { description: annual.balance.message })
         return
       }
-      if (days > annual.remaining) {
-        toast.error('วันลาพักร้อนไม่พอ', { description: `ใช้ได้อีก ${annual.remaining} วัน (สะสมถึงวันนี้)` })
+      if (days > annual.balance.requestableDays) {
+        toast.error('วันลาพักร้อนไม่พอ', { description: `ขอได้ไม่เกิน ${annual.balance.requestableDays} วัน (คงเหลือ ${annual.balance.availableDays} หักรออนุมัติ ${annual.balance.pendingDays})` })
         return
       }
     }
@@ -152,6 +158,7 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
       start_date: start,
       end_date: end,
       days,
+      day_part: dayPart,
       reason: reason.trim() || null,
     })
     if (!error && certFile && certPath) {
@@ -231,8 +238,8 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
             [
               ['request', 'ยื่นใบลา'],
               ['schedule', 'ปรับวันหยุด/เวลา'],
-              ...(canApprove ? ([['approve', `รออนุมัติ (${queue.length})`]] as const) : []),
-            ] as readonly (readonly ['request' | 'approve' | 'schedule', string])[]
+              ...(canApprove ? ([['approve', `รออนุมัติ (${queue.length})`], ['ot', 'OT Bank (เก็บ/ใช้ OT)']] as const) : []),
+            ] as readonly (readonly ['request' | 'approve' | 'schedule' | 'ot', string])[]
           ).map(([key, label]) => (
             <button
               key={key}
@@ -250,7 +257,8 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
       )}
 
       {tab === 'schedule' && <ScheduleRequests />}
-      {tab !== 'schedule' && (
+      {tab === 'ot' && <OtApprovals />}
+      {tab !== 'schedule' && tab !== 'ot' && (
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-3">
           {tab === 'request' ? (
@@ -276,28 +284,57 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
                         </SelectContent>
                       </Select>
                     </div>
+                    {type === 'unpaid' && (
+                      <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
+                        ลาไม่ได้รับค่าจ้าง: ไม่ตัดโควตาวันลา แต่ฝ่ายบุคคลจะหักค่าจ้างตามจำนวนวันที่ลา
+                      </p>
+                    )}
                     {type === 'annual' && (
                       <p
                         className={cn(
                           'rounded-lg px-3 py-2 text-sm sm:col-span-2',
-                          annual.state.status === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800',
+                          annual.balance.status === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800',
                         )}
                       >
-                        {annual.state.status === 'ok'
-                          ? `สะสมถึงวันนี้ ${annual.state.accrued} วัน (สิทธิ์เต็มปี ${annual.state.fullYearDays} วัน) ใช้ไปแล้ว ${annual.used} วัน คงเหลือ ${annual.remaining} วัน`
-                          : annual.state.status === 'not_yet'
-                            ? `${annual.state.message} สิทธิ์ลาพักร้อนใช้ได้ตั้งแต่ ${fmtDate(annual.state.eligibleFrom)}`
-                            : annual.state.message}
+                        {annual.balance.status === 'ok'
+                          ? `สะสมถึงวันนี้ ${annual.balance.totalAccrued} วัน · ใช้แล้ว ${annual.balance.usedDays} · รออนุมัติ ${annual.balance.pendingDays} · คงเหลือ ${annual.balance.availableDays} วัน → ขอได้อีก ${annual.balance.requestableDays} วัน`
+                          : annual.balance.message}
                       </p>
                     )}
                     <div className="space-y-2">
                       <Label htmlFor="start">ตั้งแต่วันที่</Label>
-                      <Input id="start" type="date" value={start} onChange={(e) => setStart(e.target.value)} required />
+                      <Input id="start" type="date" value={start} onChange={(e) => { setStart(e.target.value); if (e.target.value !== end) setDayPart('full') }} required />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="end">ถึงวันที่</Label>
-                      <Input id="end" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} required />
+                      <Input id="end" type="date" value={end} min={start} onChange={(e) => { setEnd(e.target.value); if (e.target.value !== start) setDayPart('full') }} required />
                     </div>
+                    <fieldset className="space-y-2 sm:col-span-2">
+                      <legend className="mb-1 text-sm font-medium">ช่วงเวลา</legend>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {(['full', 'am', 'pm'] as DayPart[]).map((k) => (
+                          <label
+                            key={k}
+                            className={cn(
+                              'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm',
+                              dayPart === k ? 'border-primary bg-primary/5' : 'bg-card',
+                              k !== 'full' && start !== end && 'cursor-not-allowed opacity-50',
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name="day_part"
+                              className="accent-[#253668]"
+                              checked={dayPart === k}
+                              disabled={k !== 'full' && start !== end}
+                              onChange={() => setDayPart(k)}
+                            />
+                            {DAY_PART_LABEL[k]}
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">ครึ่งวันเลือกได้เมื่อลาวันเดียว (วันที่เริ่มและสิ้นสุดตรงกัน)</p>
+                    </fieldset>
                     {type === 'sick' && (
                       <div className={cn('space-y-2 rounded-lg border p-3 sm:col-span-2', needCert ? 'border-amber-300 bg-amber-50' : 'bg-muted/40')}>
                         <Label htmlFor="cert" className="flex items-center gap-1.5">
@@ -321,8 +358,10 @@ export default function Leave({ defaultTab = 'request' }: { defaultTab?: 'reques
                       <Textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="ระบุเหตุผลการลา" />
                     </div>
                     <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                      <p className="text-sm text-muted-foreground">รวม {days} วัน</p>
-                      <Button type="submit" variant="accent" disabled={saving}>
+                      <p className={cn('text-sm', overQuota ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+                        รวม {days} วัน{overQuota && annual.balance.status === 'ok' && ` — ขอได้ไม่เกิน ${annual.balance.requestableDays} วัน (คงเหลือ ${annual.balance.availableDays} หักรออนุมัติ ${annual.balance.pendingDays})`}
+                      </p>
+                      <Button type="submit" variant="accent" disabled={saving || overQuota}>
                         <Send /> {saving ? 'กำลังส่ง...' : 'ยื่นใบลา'}
                       </Button>
                     </div>

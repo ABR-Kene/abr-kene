@@ -10,9 +10,7 @@ import { Input } from '@/components/ui/input'
 import { useAuth } from '@/context/AuthContext'
 import { fmtDateTime } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
-import { fetchAccrualMethod } from '@/lib/useAnnualLeave'
 import { isValidLineGroupId, useLineGroups } from '@/lib/useLineGroups'
-import type { AccrualMethod } from '@/lib/leaveCalc'
 
 const HINTS: Record<string, string> = {
   engineer: 'แจ้งซ่อม / Work Order ใหม่',
@@ -26,22 +24,6 @@ export default function AdminSettings() {
   const [values, setValues] = useState<Record<number, string>>({})
   const [reveal, setReveal] = useState<Record<number, boolean>>({})
   const [saving, setSaving] = useState<number | null>(null)
-  const [method, setMethod] = useState<AccrualMethod>('monthly')
-
-  useEffect(() => {
-    void fetchAccrualMethod().then(setMethod)
-  }, [])
-
-  async function saveMethod(m: AccrualMethod) {
-    if (!user) return
-    const { error } = await supabase
-      .from('app_settings')
-      .upsert({ key: 'annual_leave_method', value: m, updated_by: user.id, updated_at: new Date().toISOString() })
-    if (error) return void toast.error('บันทึกไม่สำเร็จ', { description: error.message })
-    setMethod(m)
-    toast.success('บันทึกนโยบายลาพักร้อนแล้ว')
-  }
-
   useEffect(() => {
     setValues((v) => {
       const next = { ...v }
@@ -75,30 +57,6 @@ export default function AdminSettings() {
   return (
     <div>
       <PageHeader title="ตั้งค่าระบบ" description="สำหรับ Admin / Dev" />
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle className="text-base">นโยบายลาพักร้อน: วิธีสะสมสิทธิ์</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-2 sm:grid-cols-2">
-          {(
-            [
-              ['monthly', 'สะสมรายเดือน (แนะนำ)', 'ทำงานครบทุก 1 เดือน ได้ 1/12 ของสิทธิ์ทั้งปี เข้าใจง่าย ไม่มีเศษทศนิยม'],
-              ['daily', 'สะสมรายวัน (Pro-rata)', 'สิทธิ์ทั้งปี × วันที่ผ่านไป ÷ วันในรอบปี ตรงตามวันทำงานจริง ปัดลงครึ่งวัน'],
-            ] as const
-          ).map(([k, title, desc]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => saveMethod(k)}
-              className={`rounded-lg border p-3 text-left ${method === k ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'hover:bg-muted/50'}`}
-            >
-              <p className="font-medium">{title}</p>
-              <p className="text-xs text-muted-foreground">{desc}</p>
-            </button>
-          ))}
-        </CardContent>
-      </Card>
-
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">

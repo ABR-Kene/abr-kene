@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --experimental-strip-types tests/leaveCalculator.test.mts && node --experimental-strip-types tests/otBank.test.mts && node --experimental-strip-types tests/userAdmin.test.mts",
     "preview": "vite preview"
   },
   "dependencies": {

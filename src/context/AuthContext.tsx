@@ -19,7 +19,7 @@ interface AuthState {
 }
 
 const STORAGE_KEY = 'hotel-hr-mock-user'
-const COLS = 'id, full_name, role_level, department, position, avatar_thumb_path, email'
+const COLS = 'id, full_name, role_level, department, position, avatar_thumb_path, email, is_active'
 
 const AuthContext = createContext<AuthState | null>(null)
 
@@ -40,6 +40,7 @@ interface ProfileRow {
   position: string | null
   avatar_thumb_path: string | null
   email: string | null
+  is_active: boolean
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -64,6 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!alive) return
       if (!row) {
         setAuthError(`บัญชี ${email} ยังไม่ได้ลงทะเบียนเป็นพนักงานในระบบ กรุณาติดต่อ HR / Admin`)
+        await supabase.auth.signOut()
+        return
+      }
+      if (!row.is_active) {
+        setAuthError('บัญชีนี้ถูกปิดใช้งาน กรุณาติดต่อ HR / Admin')
         await supabase.auth.signOut()
         return
       }

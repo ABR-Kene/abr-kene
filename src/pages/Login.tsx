@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/context/AuthContext'
-import { authRedirectUrl, supabase } from '@/lib/supabase'
+import { supabase } from '@/lib/supabase'
 
 export default function Login() {
   const { user, ready, authError } = useAuth()
@@ -24,9 +24,18 @@ export default function Login() {
     e.preventDefault()
     setBusy(true)
     setError('')
-    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
+    const id = email.trim().toLowerCase()
+    let err: { message: string } | null = null
+    if (id.includes('@')) {
+      err = (await supabase.auth.signInWithPassword({ email: id, password })).error
+    } else {
+      // Username: resolved to the account on the server, the email is never returned to the browser.
+      const { data, error: fe } = await supabase.functions.invoke('signin', { body: { username: id, password } })
+      if (fe || !data?.access_token) err = { message: 'invalid' }
+      else err = (await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token })).error
+    }
     setBusy(false)
-    if (err) setError(err.message.toLowerCase().includes('invalid') ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' : `เข้าสู่ระบบไม่สำเร็จ: ${err.message}`)
+    if (err) setError(err.message.toLowerCase().includes('invalid') ? 'ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง' : `เข้าสู่ระบบไม่สำเร็จ: ${err.message}`)
     // On success AuthContext loads the profile and this page redirects.
   }
 
@@ -34,9 +43,9 @@ export default function Login() {
     e.preventDefault()
     setBusy(true)
     setError('')
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: authRedirectUrl() })
+    const { data: r, error: fe } = await supabase.functions.invoke('auth-mail', { body: { action: 'forgot', identifier: email.trim().toLowerCase() } })
     setBusy(false)
-    if (err) return setError(err.status === 429 ? 'ส่งอีเมลถี่เกินไป กรุณารอสักครู่แล้วลองใหม่' : `ส่งลิงก์ไม่สำเร็จ: ${err.message}`)
+    if (fe || r?.error) return setError('ระบบส่งอีเมลยังไม่พร้อมใช้งาน กรุณาติดต่อ IT / HR เพื่อขอรีเซ็ตรหัสผ่าน')
     setSent(true)
   }
 
@@ -76,8 +85,8 @@ export default function Login() {
               <p className="mt-1 text-sm text-muted-foreground">ใช้อีเมลและรหัสผ่านของคุณ</p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">อีเมล</Label>
-              <Input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Label htmlFor="email">ชื่อผู้ใช้ หรือ อีเมล</Label>
+              <Input id="email" type="text" autoCapitalize="none" autoCorrect="off" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -112,7 +121,7 @@ export default function Login() {
               <>
                 <div className="space-y-2">
                   <Label htmlFor="fe">อีเมล</Label>
-                  <Input id="fe" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <Input id="fe" type="text" autoCapitalize="none" autoCorrect="off" required value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
                 <Button type="submit" variant="accent" size="lg" className="w-full font-heading" disabled={busy}>

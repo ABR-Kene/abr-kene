@@ -9,6 +9,10 @@ import {
   FolderOpen,
   LayoutDashboard,
   Megaphone,
+  Network,
+  Users as UsersIcon,
+  GraduationCap,
+  PiggyBank,
   ArrowLeftRight,
   CalendarRange,
   ShieldCheck,
@@ -36,7 +40,10 @@ export interface MenuItem {
 export const MENU: MenuItem[] = [
   { key: 'dashboard', label: 'แดชบอร์ดของฉัน', path: '/dashboard', icon: LayoutDashboard, group: 'HR' },
   { key: 'profile', label: 'โปรไฟล์ของฉัน', path: '/profile', icon: UserRound, group: 'HR' },
+  { key: 'org', label: 'ผังองค์กร', path: '/org-chart', icon: Network, group: 'HR' },
+  { key: 'sop', label: 'SOP Video Learning', path: '/sop', icon: GraduationCap, group: 'HR' },
   { key: 'leave', label: 'การลางาน', path: '/leave', icon: CalendarOff, group: 'HR' },
+  { key: 'otbank', label: 'OT Bank', path: '/ot-bank', icon: PiggyBank, group: 'HR' },
   { key: 'attendance', label: 'ลงเวลาเข้า-ออกงาน', path: '/attendance', icon: CalendarClock, group: 'HR' },
   {
     key: 'hr-leave',
@@ -80,6 +87,7 @@ export const MENU: MenuItem[] = [
   { key: 'documents', label: 'Document Center', path: '/documents', icon: FolderOpen, group: 'Communication' },
 
   { key: 'approvals', label: 'การอนุมัติ', path: '/approvals', icon: BellRing, group: 'System', maxRole: 3 },
+  { key: 'users', label: 'จัดการผู้ใช้', path: '/admin/users', icon: UsersIcon, group: 'System', maxRole: 3, departments: ['Human Resource'] },
   { key: 'admin', label: 'ตั้งค่าระบบ / สิทธิ์', path: '/admin', icon: ShieldCheck, group: 'System', onlyRoles: [1] },
 ]
 

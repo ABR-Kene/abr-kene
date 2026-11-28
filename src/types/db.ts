@@ -1,4 +1,4 @@
-export type LeaveType = 'annual' | 'sick' | 'personal' | 'other'
+export type LeaveType = 'annual' | 'sick' | 'personal' | 'unpaid' | 'other'
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
 
 export interface PersonRef {
@@ -13,6 +13,7 @@ export interface LeaveRequest {
   start_date: string
   end_date: string
   days: number
+  day_part?: 'full' | 'am' | 'pm'
   reason: string | null
   status: LeaveStatus
   approver_id: string | null

@@ -27,6 +27,8 @@ interface Form {
   nickname_en: string
   position: string
   email: string
+  personal_email: string
+  phone_ext: string
   ta_code: string
 }
 
@@ -40,6 +42,8 @@ const EMPTY: Form = {
   nickname_en: '',
   position: '',
   email: '',
+  personal_email: '',
+  phone_ext: '',
   ta_code: '',
 }
 
@@ -56,6 +60,7 @@ export default function Profile() {
   const [fullName0, setFullName] = useState('')
   const [dept, setDept] = useState('')
   const [roleLevel, setRoleLevel] = useState('5')
+  const [managerId, setManagerId] = useState('')
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -82,6 +87,7 @@ export default function Profile() {
     setDept(d.department ?? '')
     setRoleLevel(String(d.role_level ?? '5'))
     setFullName(d.full_name ?? '')
+    setManagerId(d.manager_id ?? '')
     setForm({
       username: d.username ?? '',
       first_name_th: d.first_name_th ?? '',
@@ -92,6 +98,8 @@ export default function Profile() {
       nickname_en: d.nickname_en ?? '',
       position: d.position ?? '',
       email: d.email ?? '',
+      personal_email: d.personal_email ?? '',
+      phone_ext: d.phone_ext ?? '',
       ta_code: d.ta_code ?? '',
     })
     setPaths({ full: d.avatar_path ?? null, thumb: d.avatar_thumb_path ?? null })
@@ -149,6 +157,8 @@ export default function Profile() {
       if (f[k] && !EN_RE.test(f[k])) return void toast.error('ชื่อภาษาอังกฤษต้องเป็นตัวอักษร A–Z เท่านั้น')
     if (!f.first_name_th) return void toast.error('กรุณากรอกชื่อ (ไทย)')
     const email = f.email.toLowerCase()
+    const personalEmail = f.personal_email.toLowerCase()
+    if (personalEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personalEmail)) return void toast.error('รูปแบบอีเมลส่วนตัวไม่ถูกต้อง')
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void toast.error('รูปแบบอีเมลไม่ถูกต้อง')
 
     const fullName = `${f.first_name_th} ${f.last_name_th}`.trim()
@@ -166,6 +176,9 @@ export default function Profile() {
         last_name_en: f.last_name_en || null,
         nickname_en: f.nickname_en || null,
         position: f.position || null,
+        personal_email: personalEmail || null,
+        phone_ext: f.phone_ext || null,
+        ...(manager ? { manager_id: managerId || null } : {}),
         ...(manager ? { email: email || null, ta_code: f.ta_code || null } : {}),
         ...adminFields,
       })
@@ -177,7 +190,7 @@ export default function Profile() {
         { description: error.code === '23505' ? 'ลองใช้ชื่ออื่น' : error.message },
       )
     }
-    setForm({ ...f, username, email })
+    setForm({ ...f, username, email, personal_email: personalEmail })
     setFullName(fullName)
     if (isSelf) updateUser({ name: fullName, position: f.position || null, ...(manager && !lockedRole ? { department: dept as typeof user.department, role: Number(roleLevel) as typeof user.role } : {}) })
     toast.success('บันทึกโปรไฟล์แล้ว')
@@ -263,6 +276,35 @@ export default function Profile() {
                 autoComplete="off"
               />
               {!manager && <p className="text-xs text-muted-foreground">เปลี่ยนอีเมลได้โดย HR / Admin</p>}
+            </div>
+
+            <div className="space-y-2 sm:col-span-3">
+              <Label htmlFor="p-pemail">อีเมลส่วนตัว (ไม่บังคับ)</Label>
+              <Input id="p-pemail" type="email" value={form.personal_email} onChange={set('personal_email')} placeholder="name@gmail.com" autoCapitalize="none" autoComplete="off" />
+              <p className="text-xs text-muted-foreground">ตำแหน่งที่ไม่มีอีเมลบริษัท ใช้อีเมลส่วนตัวเป็นอีเมลเข้าสู่ระบบได้ (ใส่ในช่องอีเมลด้านบน) · อีเมลส่วนตัวจะแสดงในผังองค์กรเฉพาะผู้จัดการขึ้นไปและเจ้าของโปรไฟล์</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="p-ext">เบอร์ภายใน (Ext.)</Label>
+              <Input id="p-ext" value={form.phone_ext} onChange={set('phone_ext')} placeholder="เช่น 2134" autoComplete="off" />
+            </div>
+
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="p-mgr">หัวหน้างานโดยตรง (Reports To)</Label>
+              <select
+                id="p-mgr"
+                value={managerId}
+                onChange={(e) => setManagerId(e.target.value)}
+                disabled={!manager}
+                className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm disabled:opacity-60"
+              >
+                <option value="">— ไม่ระบุ (ใช้หัวหน้าแผนกอัตโนมัติ) —</option>
+                {people.filter((p) => p.id !== profileId).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name} · {p.department}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-2 sm:col-span-3">

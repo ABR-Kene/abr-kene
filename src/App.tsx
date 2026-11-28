@@ -12,6 +12,7 @@ import Attendance from '@/pages/hr/Attendance'
 import EmployeeDashboard from '@/pages/hr/EmployeeDashboard'
 import AnnualLeaveAdmin from '@/pages/hr/AnnualLeaveAdmin'
 import AdminSettings from '@/pages/admin/AdminSettings'
+import Users from '@/pages/admin/Users'
 import Profile from '@/pages/hr/Profile'
 import Leave from '@/pages/hr/Leave'
 import Housekeeping from '@/pages/housekeeping/Housekeeping'
@@ -21,12 +22,20 @@ import Documents from '@/pages/communication/Documents'
 import Beo from '@/pages/beo/Beo'
 import BeoShare from '@/pages/beo/BeoShare'
 import Transfers from '@/pages/transfers/Transfers'
+import OrgChart from '@/pages/org/OrgChart'
+import Sop from '@/pages/sop/Sop'
+import SopPlayer from '@/pages/sop/SopPlayer'
+import OtBank from '@/pages/otbank/OtBank'
 import Notices from '@/pages/communication/Notices'
 
 const PAGES: Record<string, ReactElement> = {
   dashboard: <EmployeeDashboard />,
   profile: <Profile />,
   admin: <AdminSettings />,
+  users: <Users />,
+  org: <OrgChart />,
+  sop: <Sop />,
+  otbank: <OtBank />,
   leave: <Leave />,
   approvals: <Leave defaultTab="approve" />,
   'hr-leave': <AnnualLeaveAdmin />,
@@ -62,6 +71,7 @@ function AppRoutes() {
         {allowed.map((item) => (
           <Route key={item.key} path={item.path} element={PAGES[item.key] ?? <Placeholder />} />
         ))}
+        <Route path="/sop/:id" element={<SopPlayer />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>

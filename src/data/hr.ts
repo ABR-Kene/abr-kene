@@ -4,6 +4,7 @@ export const LEAVE_TYPES: { value: LeaveType; label: string; quota: number }[] =
   { value: 'annual', label: 'ลาพักร้อน', quota: 10 },
   { value: 'sick', label: 'ลาป่วย', quota: 30 },
   { value: 'personal', label: 'ลากิจ', quota: 3 },
+  { value: 'unpaid', label: 'ลาไม่ได้รับค่าจ้าง', quota: 0 },
   { value: 'other', label: 'ลาอื่นๆ', quota: 0 },
 ]
 

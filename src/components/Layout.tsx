@@ -6,12 +6,15 @@ import Avatar from '@/components/Avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
-import { GROUP_LABELS, getMenuForUser } from '@/data/menu'
+import { GROUP_LABELS, MENU, getMenuForUser } from '@/data/menu'
 import type { MenuItem } from '@/data/menu'
 import { cn } from '@/lib/utils'
 import { ROLES } from '@/types'
 
 const MOBILE_PRIMARY_COUNT = 4
+
+/** A parent path (e.g. /admin) must not stay highlighted while its child (/admin/users) is open. */
+const hasChildPath = (path: string) => MENU.some((o) => o.path.startsWith(`${path}/`))
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -60,6 +63,7 @@ export default function Layout() {
                   <li key={item.key}>
                     <NavLink
                       to={item.path}
+                      end={hasChildPath(item.path)}
                       className={({ isActive }) =>
                         cn(
                           'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors',
@@ -138,6 +142,7 @@ export default function Layout() {
             <li key={item.key} className="flex-1">
               <NavLink
                 to={item.path}
+                end={hasChildPath(item.path)}
                 onClick={() => setMoreOpen(false)}
                 className={({ isActive }) =>
                   cn(
@@ -200,6 +205,7 @@ export default function Layout() {
                 <li key={item.key}>
                   <NavLink
                     to={item.path}
+                    end={hasChildPath(item.path)}
                     onClick={() => setMoreOpen(false)}
                     className={({ isActive }) =>
                       cn(

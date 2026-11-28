@@ -1,51 +1,58 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { isoDate } from '@/lib/format'
-import { annualLeaveState } from '@/lib/leaveCalc'
-import type { AccrualMethod, AnnualLeaveState } from '@/lib/leaveCalc'
 import { supabase } from '@/lib/supabase'
+import { DEFAULT_LEAVE_CONFIG, computeAnnualLeave, parseLeaveConfig, pickRule } from '@/utils/leaveCalculator'
+import type { AnnualBalance, LeaveConfig } from '@/utils/leaveCalculator'
+
+export async function fetchLeaveConfig(): Promise<LeaveConfig> {
+  const { data } = await supabase.from('app_settings').select('value').eq('key', 'annual_leave_rules').maybeSingle()
+  return parseLeaveConfig((data as { value: string } | null)?.value)
+}
 
 export interface AnnualLeaveInfo {
-  state: AnnualLeaveState
-  method: AccrualMethod
-  /** Annual-leave days taken or pending, all time (unused days carry over). */
-  used: number
-  /** accrued - used, never negative; 0 when not eligible. */
-  remaining: number
+  balance: AnnualBalance
   loading: boolean
   reload: () => void
 }
 
-export async function fetchAccrualMethod(): Promise<AccrualMethod> {
-  const { data } = await supabase.from('app_settings').select('value').eq('key', 'annual_leave_method').maybeSingle()
-  return (data as { value: string } | null)?.value === 'daily' ? 'daily' : 'monthly'
+interface LeaveRow {
+  start_date: string
+  days: number
+  status: 'approved' | 'pending'
 }
 
-/** Annual leave balance for one employee from the HR-maintained start date and full-year days. */
+/** Annual-leave balance (accrued / approved used / pending / available) for one employee as of today. */
 export function useAnnualLeave(employeeId: string | undefined): AnnualLeaveInfo {
-  const [state, setState] = useState<AnnualLeaveState>({ status: 'missing', message: '' })
-  const [method, setMethod] = useState<AccrualMethod>('monthly')
-  const [used, setUsed] = useState(0)
+  const [balance, setBalance] = useState<AnnualBalance>({ status: 'missing', message: '' })
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
-
   const reload = useCallback(() => setTick((t) => t + 1), [])
 
   useEffect(() => {
     if (!employeeId) return
     Promise.all([
-      supabase.from('profiles').select('start_date, annual_leave_days').eq('id', employeeId).maybeSingle(),
-      supabase.from('leave_requests').select('days').eq('employee_id', employeeId).eq('leave_type', 'annual').in('status', ['approved', 'pending']),
-      fetchAccrualMethod(),
-    ]).then(([p, l, m]) => {
-      const prof = p.data as { start_date: string | null; annual_leave_days: number | null } | null
-      setMethod(m)
-      setState(annualLeaveState(prof?.start_date ?? null, prof?.annual_leave_days == null ? null : Number(prof.annual_leave_days), isoDate(), m))
-      setUsed(((l.data as { days: number }[]) ?? []).reduce((s, r) => s + Number(r.days), 0))
+      supabase.from('profiles').select('start_date, role_level, position, custom_annual_quota').eq('id', employeeId).maybeSingle(),
+      supabase.from('leave_requests').select('start_date, days, status').eq('employee_id', employeeId).eq('leave_type', 'annual').in('status', ['approved', 'pending']),
+      fetchLeaveConfig(),
+    ]).then(([p, l, cfg]) => {
+      const prof = p.data as { start_date: string | null; role_level: number; position: string | null; custom_annual_quota: number | null } | null
+      const rows = (l.data as LeaveRow[]) ?? []
+      const config = cfg ?? DEFAULT_LEAVE_CONFIG
+      setBalance(
+        computeAnnualLeave({
+          startDate: prof?.start_date ?? null,
+          today: isoDate(),
+          customQuota: prof?.custom_annual_quota == null ? null : Number(prof.custom_annual_quota),
+          rule: prof ? pickRule(config, prof.role_level, prof.position) : null,
+          carryCap: config.carryCap,
+          approved: rows.filter((r) => r.status === 'approved').map((r) => ({ date: r.start_date, days: Number(r.days) })),
+          pendingDays: rows.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.days), 0),
+        }),
+      )
       setLoading(false)
     })
   }, [employeeId, tick])
 
-  const remaining = state.status === 'ok' ? Math.max(0, state.accrued - used) : 0
-  return { state, method, used, remaining, loading, reload }
+  return { balance, loading, reload }
 }
